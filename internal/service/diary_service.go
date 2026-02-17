@@ -243,8 +243,8 @@ func (s *DiaryService) DeleteImage(diaryID, imageID, userID uint64) error {
 		return err
 	}
 
-	// 获取图片信息
-	image, err := s.diaryRepo.GetImageByID(imageID)
+	// 获取图片信息（已通过 userID 验证）
+	image, err := s.diaryRepo.GetImageByID(imageID, userID)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return errors.New("图片不存在")
@@ -261,7 +261,7 @@ func (s *DiaryService) DeleteImage(diaryID, imageID, userID uint64) error {
 	_ = os.Remove(image.ImagePath)
 
 	// 删除记录
-	return s.diaryRepo.DeleteImage(imageID)
+	return s.diaryRepo.DeleteImage(imageID, userID)
 }
 
 // tokenize 中文分词

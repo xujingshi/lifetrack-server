@@ -118,8 +118,7 @@ func setupRoutes(
 	// 认证路由（无需登录）
 	auth := api.Group("/auth")
 	{
-		auth.POST("/register", authHandler.Register)
-		auth.POST("/login", authHandler.Login)
+		auth.POST("/login", authHandler.Login) // 手机号登录，无账号自动创建
 	}
 
 	// 需要认证的路由
@@ -128,6 +127,13 @@ func setupRoutes(
 	{
 		// 刷新 token
 		authenticated.POST("/auth/refresh", authHandler.Refresh)
+
+		// 用户资料
+		user := authenticated.Group("/user")
+		{
+			user.PUT("/profile", authHandler.UpdateProfile)
+			user.POST("/avatar", authHandler.UploadAvatar)
+		}
 
 		// 规划
 		plans := authenticated.Group("/plans")

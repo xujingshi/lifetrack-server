@@ -139,18 +139,33 @@ func (r *DiaryRepository) CreateImage(image *model.DiaryImage) error {
 	return r.db.Create(image).Error
 }
 
-// GetImageByID 根据ID获取图片
-func (r *DiaryRepository) GetImageByID(id uint64) (*model.DiaryImage, error) {
+// GetImageByID 根据ID获取图片（通过关联日记验证用户权限）
+func (r *DiaryRepository) GetImageByID(id, userID uint64) (*model.DiaryImage, error) {
 	var image model.DiaryImage
-	err := r.db.First(&image, id).Error
+	// 通过 JOIN diary 表验证 user_id
+	err := r.db.Joins("JOIN diaries ON diaries.id = diary_images.diary_id").
+		Where("diary_images.id = ? AND diaries.user_id = ?", id, userID).
+		First(&image).Error
 	if err != nil {
 		return nil, err
 	}
 	return &image, nil
 }
 
-// DeleteImage 删除图片
-func (r *DiaryRepository) DeleteImage(id uint64) error {
+// DeleteImage 删除图片（通过关联日记验证用户权限）
+func (r *DiaryRepository) DeleteImage(id, userID uint64) error {
+	// 先验证图片属于该用户
+	var count int64
+	err := r.db.Model(&model.DiaryImage{}).
+		Joins("JOIN diaries ON diaries.id = diary_images.diary_id").
+		Where("diary_images.id = ? AND diaries.user_id = ?", id, userID).
+		Count(&count).Error
+	if err != nil {
+		return err
+	}
+	if count == 0 {
+		return gorm.ErrRecordNotFound
+	}
 	return r.db.Delete(&model.DiaryImage{}, id).Error
 }
 

@@ -63,3 +63,32 @@ func (r *UserRepository) ExistsByUsername(username string) (bool, error) {
 	err := r.db.Model(&model.User{}).Where("username = ?", username).Count(&count).Error
 	return count > 0, err
 }
+
+// GetByPhone 根据手机号获取用户
+func (r *UserRepository) GetByPhone(phone string) (*model.User, error) {
+	var user model.User
+	err := r.db.Where("phone = ?", phone).First(&user).Error
+	if err != nil {
+		return nil, err
+	}
+	return &user, nil
+}
+
+// ExistsByPhone 检查手机号是否存在
+func (r *UserRepository) ExistsByPhone(phone string) (bool, error) {
+	var count int64
+	err := r.db.Model(&model.User{}).Where("phone = ?", phone).Count(&count).Error
+	return count > 0, err
+}
+
+// Update 更新用户信息
+func (r *UserRepository) Update(user *model.User) error {
+	return r.db.Save(user).Error
+}
+
+// ExistsByUsernameExcept 检查用户名是否存在（排除指定用户）
+func (r *UserRepository) ExistsByUsernameExcept(username string, excludeID uint64) (bool, error) {
+	var count int64
+	err := r.db.Model(&model.User{}).Where("username = ? AND id != ?", username, excludeID).Count(&count).Error
+	return count > 0, err
+}

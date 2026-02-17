@@ -20,27 +20,36 @@ const (
 type CheckType int8
 
 const (
-	CheckTypeNormal    CheckType = 0 // 普通打卡
-	CheckTypeWithImage CheckType = 1 // 需要上传图片
-	CheckTypeWithValue CheckType = 2 // 需要记录数值
+	CheckTypeNormal CheckType = 0 // 默认打卡（点击即完成）
+	CheckTypeRecord CheckType = 1 // 记录模式（可记录文案/数值和图片）
+)
+
+// ContentType 记录模式下的内容类型
+type ContentType int8
+
+const (
+	ContentTypeText   ContentType = 0 // 字符串文案（默认）
+	ContentTypeNumber ContentType = 1 // 数字
 )
 
 // CheckinItem 打卡项目模型
 type CheckinItem struct {
-	ID            uint64     `gorm:"primaryKey;autoIncrement" json:"id"`
-	UserID        uint64     `gorm:"index;not null" json:"user_id"`
-	Name          string     `gorm:"type:varchar(100);not null" json:"name"`
-	ScheduledTime string     `gorm:"type:time" json:"scheduled_time"` // 格式: "HH:MM"
-	Icon          string     `gorm:"type:varchar(50)" json:"icon"`
-	Color         string     `gorm:"type:varchar(20)" json:"color"`
-	Remind        bool       `gorm:"default:false" json:"remind"`
-	RepeatType    RepeatType `gorm:"type:tinyint;default:0" json:"repeat_type"`
-	RepeatDays    string     `gorm:"type:varchar(20)" json:"repeat_days"` // 如 "1,3,5" 表示周一三五
-	IntervalDays  int        `gorm:"default:1" json:"interval_days"`      // 间隔天数
-	CheckType     CheckType  `gorm:"type:tinyint;default:0" json:"check_type"`
-	ValueUnit     string     `gorm:"type:varchar(20)" json:"value_unit"` // 数值单位，如 "kg"、"步"
-	IsActive      bool       `gorm:"default:true" json:"is_active"`
-	CreatedAt     time.Time  `gorm:"autoCreateTime" json:"created_at"`
+	ID            uint64      `gorm:"primaryKey;autoIncrement" json:"id"`
+	UserID        uint64      `gorm:"index;not null" json:"user_id"`
+	Name          string      `gorm:"type:varchar(100);not null" json:"name"`
+	ScheduledTime string      `gorm:"type:time" json:"scheduled_time"` // 格式: "HH:MM"
+	Icon          string      `gorm:"type:varchar(50)" json:"icon"`
+	Color         string      `gorm:"type:varchar(20)" json:"color"`
+	Remind        bool        `gorm:"default:false" json:"remind"`
+	RepeatType    RepeatType  `gorm:"type:tinyint;default:0" json:"repeat_type"`
+	RepeatDays    string      `gorm:"type:varchar(20)" json:"repeat_days"` // 如 "1,3,5" 表示周一三五
+	IntervalDays  int         `gorm:"default:1" json:"interval_days"`      // 间隔天数
+	CheckType     CheckType   `gorm:"type:tinyint;default:0" json:"check_type"`
+	ContentType   ContentType `gorm:"type:tinyint;default:0" json:"content_type"` // 记录模式下: 0=字符串, 1=数字
+	AllowImage    bool        `gorm:"default:false" json:"allow_image"`           // 记录模式下是否允许图片
+	ValueUnit     string      `gorm:"type:varchar(20)" json:"value_unit"`         // 数值单位，如 "kg"、"步"
+	IsActive      bool        `gorm:"default:true" json:"is_active"`
+	CreatedAt     time.Time   `gorm:"autoCreateTime" json:"created_at"`
 }
 
 // TableName 指定表名
@@ -71,31 +80,35 @@ func (CheckinRecord) TableName() string {
 
 // CreateCheckinItemRequest 创建打卡项请求
 type CreateCheckinItemRequest struct {
-	Name          string     `json:"name" binding:"required,max=100"`
-	ScheduledTime string     `json:"scheduled_time"` // 格式: "HH:MM"
-	Icon          string     `json:"icon"`
-	Color         string     `json:"color"`
-	Remind        bool       `json:"remind"`
-	RepeatType    RepeatType `json:"repeat_type"`
-	RepeatDays    string     `json:"repeat_days"`
-	IntervalDays  int        `json:"interval_days"`
-	CheckType     CheckType  `json:"check_type"`
-	ValueUnit     string     `json:"value_unit"`
+	Name          string      `json:"name" binding:"required,max=100"`
+	ScheduledTime string      `json:"scheduled_time"` // 格式: "HH:MM"
+	Icon          string      `json:"icon"`
+	Color         string      `json:"color"`
+	Remind        bool        `json:"remind"`
+	RepeatType    RepeatType  `json:"repeat_type"`
+	RepeatDays    string      `json:"repeat_days"`
+	IntervalDays  int         `json:"interval_days"`
+	CheckType     CheckType   `json:"check_type"`
+	ContentType   ContentType `json:"content_type"` // 记录模式: 0=字符串, 1=数字
+	AllowImage    bool        `json:"allow_image"`  // 记录模式是否允许图片
+	ValueUnit     string      `json:"value_unit"`
 }
 
 // UpdateCheckinItemRequest 更新打卡项请求
 type UpdateCheckinItemRequest struct {
-	Name          string     `json:"name" binding:"max=100"`
-	ScheduledTime string     `json:"scheduled_time"`
-	Icon          string     `json:"icon"`
-	Color         string     `json:"color"`
-	Remind        *bool      `json:"remind"`
-	RepeatType    RepeatType `json:"repeat_type"`
-	RepeatDays    string     `json:"repeat_days"`
-	IntervalDays  int        `json:"interval_days"`
-	CheckType     *CheckType `json:"check_type"`
-	ValueUnit     string     `json:"value_unit"`
-	IsActive      *bool      `json:"is_active"`
+	Name          string       `json:"name" binding:"max=100"`
+	ScheduledTime string       `json:"scheduled_time"`
+	Icon          string       `json:"icon"`
+	Color         string       `json:"color"`
+	Remind        *bool        `json:"remind"`
+	RepeatType    RepeatType   `json:"repeat_type"`
+	RepeatDays    string       `json:"repeat_days"`
+	IntervalDays  int          `json:"interval_days"`
+	CheckType     *CheckType   `json:"check_type"`
+	ContentType   *ContentType `json:"content_type"`
+	AllowImage    *bool        `json:"allow_image"`
+	ValueUnit     string       `json:"value_unit"`
+	IsActive      *bool        `json:"is_active"`
 }
 
 // CreateCheckinRecordRequest 打卡请求

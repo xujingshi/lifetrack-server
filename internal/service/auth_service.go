@@ -2,6 +2,7 @@ package service
 
 import (
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
@@ -9,9 +10,11 @@ import (
 	"github.com/xujingshi/lifetrack-server/internal/middleware"
 	"github.com/xujingshi/lifetrack-server/internal/model"
 	"github.com/xujingshi/lifetrack-server/internal/repository"
-	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 )
+
+// 临时验证码（正式环境应接入真实短信服务）
+const tempVerificationCode = "000000"
 
 // AuthService 认证服务
 type AuthService struct {
@@ -27,65 +30,52 @@ func NewAuthService(userRepo *repository.UserRepository, cfg *config.Config) *Au
 	}
 }
 
-// Register 用户注册
-func (s *AuthService) Register(req *model.UserRegisterRequest) (*model.TokenResponse, error) {
-	// 检查邮箱是否已存在
-	exists, err := s.userRepo.ExistsByEmail(req.Email)
+// PhoneLogin 手机号登录（无账号则自动创建）
+func (s *AuthService) PhoneLogin(req *model.PhoneLoginRequest) (*model.TokenResponse, error) {
+	// 验证验证码（临时使用固定验证码）
+	if req.Code != tempVerificationCode {
+		return nil, errors.New("验证码错误")
+	}
+
+	// 尝试查找用户
+	user, err := s.userRepo.GetByPhone(req.Phone)
 	if err != nil {
-		return nil, err
-	}
-	if exists {
-		return nil, errors.New("邮箱已被注册")
-	}
-
-	// 检查用户名是否已存在
-	exists, err = s.userRepo.ExistsByUsername(req.Username)
-	if err != nil {
-		return nil, err
-	}
-	if exists {
-		return nil, errors.New("用户名已被使用")
-	}
-
-	// 密码加密
-	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)
-	if err != nil {
-		return nil, err
-	}
-
-	// 创建用户
-	user := &model.User{
-		Username:     req.Username,
-		Email:        req.Email,
-		PasswordHash: string(hashedPassword),
-	}
-
-	if err := s.userRepo.Create(user); err != nil {
-		return nil, err
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			// 用户不存在，自动创建账号
+			user, err = s.createUserByPhone(req.Phone)
+			if err != nil {
+				return nil, err
+			}
+		} else {
+			return nil, err
+		}
 	}
 
 	// 生成 token
 	return s.generateTokenResponse(user)
 }
 
-// Login 用户登录
-func (s *AuthService) Login(req *model.UserLoginRequest) (*model.TokenResponse, error) {
-	// 查找用户
-	user, err := s.userRepo.GetByEmail(req.Email)
-	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, errors.New("用户不存在")
-		}
+// createUserByPhone 根据手机号创建用户
+func (s *AuthService) createUserByPhone(phone string) (*model.User, error) {
+	// 使用手机号后4位 + 随机数作为用户名
+	username := fmt.Sprintf("用户%s", phone[len(phone)-4:])
+
+	// 检查用户名是否已存在，如果存在则添加随机后缀
+	exists, _ := s.userRepo.ExistsByUsername(username)
+	if exists {
+		username = fmt.Sprintf("用户%s%d", phone[len(phone)-4:], time.Now().UnixNano()%10000)
+	}
+
+	user := &model.User{
+		Username: username,
+		Phone:    phone,
+	}
+
+	if err := s.userRepo.Create(user); err != nil {
 		return nil, err
 	}
 
-	// 验证密码
-	if err := bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(req.Password)); err != nil {
-		return nil, errors.New("密码错误")
-	}
-
-	// 生成 token
-	return s.generateTokenResponse(user)
+	return user, nil
 }
 
 // RefreshToken 刷新 token
@@ -121,9 +111,63 @@ func (s *AuthService) generateTokenResponse(user *model.User) (*model.TokenRespo
 		Token:     tokenString,
 		ExpiresAt: expireTime.Unix(),
 		User: model.UserResponse{
-			ID:       user.ID,
-			Username: user.Username,
-			Email:    user.Email,
+			ID:        user.ID,
+			Username:  user.Username,
+			Phone:     user.Phone,
+			AvatarURL: user.AvatarURL,
 		},
+	}, nil
+}
+
+// UpdateProfile 更新用户资料
+func (s *AuthService) UpdateProfile(userID uint64, req *model.UpdateProfileRequest) (*model.UserResponse, error) {
+	// 获取用户
+	user, err := s.userRepo.GetByID(userID)
+	if err != nil {
+		return nil, errors.New("用户不存在")
+	}
+
+	// 检查用户名是否已被使用
+	exists, err := s.userRepo.ExistsByUsernameExcept(req.Username, userID)
+	if err != nil {
+		return nil, err
+	}
+	if exists {
+		return nil, errors.New("用户名已被使用")
+	}
+
+	// 更新用户名
+	user.Username = req.Username
+	if err := s.userRepo.Update(user); err != nil {
+		return nil, err
+	}
+
+	return &model.UserResponse{
+		ID:        user.ID,
+		Username:  user.Username,
+		Phone:     user.Phone,
+		AvatarURL: user.AvatarURL,
+	}, nil
+}
+
+// UpdateAvatar 更新头像
+func (s *AuthService) UpdateAvatar(userID uint64, avatarURL string) (*model.UserResponse, error) {
+	// 获取用户
+	user, err := s.userRepo.GetByID(userID)
+	if err != nil {
+		return nil, errors.New("用户不存在")
+	}
+
+	// 更新头像URL
+	user.AvatarURL = avatarURL
+	if err := s.userRepo.Update(user); err != nil {
+		return nil, err
+	}
+
+	return &model.UserResponse{
+		ID:        user.ID,
+		Username:  user.Username,
+		Phone:     user.Phone,
+		AvatarURL: user.AvatarURL,
 	}, nil
 }

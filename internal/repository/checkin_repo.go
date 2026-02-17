@@ -89,9 +89,9 @@ func (r *CheckinRepository) DeleteRecord(id, userID uint64) error {
 }
 
 // GetRecordByItemAndDate 根据打卡项和日期获取记录
-func (r *CheckinRepository) GetRecordByItemAndDate(itemID uint64, checkDate string) (*model.CheckinRecord, error) {
+func (r *CheckinRepository) GetRecordByItemAndDate(itemID, userID uint64, checkDate string) (*model.CheckinRecord, error) {
 	var record model.CheckinRecord
-	err := r.db.Where("item_id = ? AND check_date = ?", itemID, checkDate).First(&record).Error
+	err := r.db.Where("item_id = ? AND user_id = ? AND check_date = ?", itemID, userID, checkDate).First(&record).Error
 	if err != nil {
 		return nil, err
 	}
@@ -133,14 +133,14 @@ func (r *CheckinRepository) ListRecords(userID uint64, query *model.CheckinRecor
 }
 
 // GetRecordsByItemAndMonth 获取某打卡项某月的所有记录
-func (r *CheckinRepository) GetRecordsByItemAndMonth(itemID uint64, year, month int) ([]model.CheckinRecord, error) {
+func (r *CheckinRepository) GetRecordsByItemAndMonth(itemID, userID uint64, year, month int) ([]model.CheckinRecord, error) {
 	var records []model.CheckinRecord
 
 	startDate := time.Date(year, time.Month(month), 1, 0, 0, 0, 0, time.Local)
 	endDate := startDate.AddDate(0, 1, -1)
 
-	err := r.db.Where("item_id = ? AND check_date >= ? AND check_date <= ?",
-		itemID, startDate.Format("2006-01-02"), endDate.Format("2006-01-02")).
+	err := r.db.Where("item_id = ? AND user_id = ? AND check_date >= ? AND check_date <= ?",
+		itemID, userID, startDate.Format("2006-01-02"), endDate.Format("2006-01-02")).
 		Order("check_date ASC").Find(&records).Error
 
 	return records, err
@@ -171,9 +171,9 @@ func (r *CheckinRepository) GetAllRecordsByItem(itemID, userID uint64) ([]model.
 }
 
 // GetRecordsByItemAndDateRange 获取某打卡项在日期范围内的记录
-func (r *CheckinRepository) GetRecordsByItemAndDateRange(itemID uint64, startDate, endDate string) ([]model.CheckinRecord, error) {
+func (r *CheckinRepository) GetRecordsByItemAndDateRange(itemID, userID uint64, startDate, endDate string) ([]model.CheckinRecord, error) {
 	var records []model.CheckinRecord
-	err := r.db.Where("item_id = ? AND check_date >= ? AND check_date <= ?", itemID, startDate, endDate).
+	err := r.db.Where("item_id = ? AND user_id = ? AND check_date >= ? AND check_date <= ?", itemID, userID, startDate, endDate).
 		Order("check_date ASC").Find(&records).Error
 	return records, err
 }

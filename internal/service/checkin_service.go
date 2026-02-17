@@ -36,6 +36,8 @@ func (s *CheckinService) CreateItem(userID uint64, req *model.CreateCheckinItemR
 		RepeatDays:    req.RepeatDays,
 		IntervalDays:  req.IntervalDays,
 		CheckType:     req.CheckType,
+		ContentType:   req.ContentType,
+		AllowImage:    req.AllowImage,
 		ValueUnit:     req.ValueUnit,
 		IsActive:      true,
 	}
@@ -99,6 +101,12 @@ func (s *CheckinService) UpdateItem(id, userID uint64, req *model.UpdateCheckinI
 	if req.CheckType != nil {
 		item.CheckType = *req.CheckType
 	}
+	if req.ContentType != nil {
+		item.ContentType = *req.ContentType
+	}
+	if req.AllowImage != nil {
+		item.AllowImage = *req.AllowImage
+	}
 	if req.ValueUnit != "" {
 		item.ValueUnit = req.ValueUnit
 	}
@@ -150,7 +158,7 @@ func (s *CheckinService) CreateRecord(userID uint64, req *model.CreateCheckinRec
 	}
 
 	// 检查是否已打卡（自由打卡类型允许同一天多次记录 - 但目前先保持单次）
-	existing, _ := s.checkinRepo.GetRecordByItemAndDate(req.ItemID, req.CheckDate)
+	existing, _ := s.checkinRepo.GetRecordByItemAndDate(req.ItemID, userID, req.CheckDate)
 	if existing != nil {
 		return nil, errors.New("该日期已打卡")
 	}
@@ -214,7 +222,7 @@ func (s *CheckinService) GetCalendar(itemID, userID uint64, year, month int) (*m
 	}
 
 	// 获取该月所有打卡记录
-	records, err := s.checkinRepo.GetRecordsByItemAndMonth(itemID, year, month)
+	records, err := s.checkinRepo.GetRecordsByItemAndMonth(itemID, userID, year, month)
 	if err != nil {
 		return nil, err
 	}
@@ -339,7 +347,7 @@ func (s *CheckinService) GetStatistics(userID uint64) (*model.CheckinStatistics,
 		}
 		if s.shouldCheckinOnDate(&item, today) {
 			todayTotal++
-			record, _ := s.checkinRepo.GetRecordByItemAndDate(item.ID, today)
+			record, _ := s.checkinRepo.GetRecordByItemAndDate(item.ID, userID, today)
 			if record != nil {
 				todayCompleted++
 			}
@@ -356,7 +364,7 @@ func (s *CheckinService) GetStatistics(userID uint64) (*model.CheckinStatistics,
 	for _, item := range items {
 		// 自由打卡类型：统计本月记录次数，不计算完成率
 		if item.RepeatType == model.RepeatTypeFree {
-			records, _ := s.checkinRepo.GetRecordsByItemAndMonth(item.ID, year, month)
+			records, _ := s.checkinRepo.GetRecordsByItemAndMonth(item.ID, userID, year, month)
 			monthlyStats = append(monthlyStats, model.MonthlyStatItem{
 				ItemID:   item.ID,
 				ItemName: item.Name,
@@ -374,7 +382,7 @@ func (s *CheckinService) GetStatistics(userID uint64) (*model.CheckinStatistics,
 			dateStr := d.Format("2006-01-02")
 			if s.shouldCheckinOnDate(&item, dateStr) {
 				total++
-				record, _ := s.checkinRepo.GetRecordByItemAndDate(item.ID, dateStr)
+				record, _ := s.checkinRepo.GetRecordByItemAndDate(item.ID, userID, dateStr)
 				if record != nil {
 					done++
 				}
@@ -436,7 +444,7 @@ func (s *CheckinService) GetDetailedStatistics(itemID, userID uint64, period str
 	}
 
 	// 获取日期范围内的所有记录
-	records, err := s.checkinRepo.GetRecordsByItemAndDateRange(itemID, startDate.Format("2006-01-02"), endDate.Format("2006-01-02"))
+	records, err := s.checkinRepo.GetRecordsByItemAndDateRange(itemID, userID, startDate.Format("2006-01-02"), endDate.Format("2006-01-02"))
 	if err != nil {
 		return nil, err
 	}
@@ -507,7 +515,7 @@ func (s *CheckinService) GetDetailedStatistics(itemID, userID uint64, period str
 
 	// 计算数值统计（仅数值型打卡）
 	var avgValue, maxValue, minValue *float64
-	if len(values) > 0 && item.CheckType == model.CheckTypeWithValue {
+	if len(values) > 0 && item.CheckType == model.CheckTypeRecord && item.ContentType == model.ContentTypeNumber {
 		sum := 0.0
 		max := values[0]
 		min := values[0]
