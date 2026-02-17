@@ -87,21 +87,19 @@ func (s *DiaryService) Update(id, userID uint64, req *model.UpdateDiaryRequest) 
 	}
 
 	// 更新字段
-	if req.Title != "" {
-		diary.Title = req.Title
+	if req.Title != nil {
+		diary.Title = *req.Title
 	}
-	if req.Content != "" {
-		diary.Content = req.Content
-		diary.ContentTokens = s.tokenize(req.Content)
+	if req.Content != nil && *req.Content != "" {
+		diary.Content = *req.Content
+		diary.ContentTokens = s.tokenize(*req.Content)
 	}
-	if req.Mood > 0 {
-		diary.Mood = req.Mood
-	}
-	if req.Weather != "" {
-		diary.Weather = req.Weather
-	}
-	if req.DiaryDate != "" {
-		diary.DiaryDate = req.DiaryDate
+	// mood 和 weather 直接赋值，允许设置为 nil
+	diary.Mood = req.Mood
+	diary.Weather = req.Weather
+
+	if req.DiaryDate != nil && *req.DiaryDate != "" {
+		diary.DiaryDate = *req.DiaryDate
 	}
 
 	if err := s.diaryRepo.Update(diary); err != nil {

@@ -36,12 +36,14 @@ func main() {
 	planRepo := repository.NewPlanRepository(db)
 	checkinRepo := repository.NewCheckinRepository(db)
 	diaryRepo := repository.NewDiaryRepository(db)
+	quicknoteRepo := repository.NewQuickNoteRepository(db)
 
 	// 初始化服务
 	authService := service.NewAuthService(userRepo, cfg)
 	planService := service.NewPlanService(planRepo)
 	checkinService := service.NewCheckinService(checkinRepo)
 	diaryService := service.NewDiaryService(diaryRepo, cfg)
+	quicknoteService := service.NewQuickNoteService(quicknoteRepo)
 	defer diaryService.Close()
 
 	// 初始化处理器
@@ -49,6 +51,7 @@ func main() {
 	planHandler := handler.NewPlanHandler(planService)
 	checkinHandler := handler.NewCheckinHandler(checkinService)
 	diaryHandler := handler.NewDiaryHandler(diaryService)
+	quicknoteHandler := handler.NewQuickNoteHandler(quicknoteService)
 
 	// 设置 Gin 模式
 	gin.SetMode(cfg.Server.Mode)
@@ -63,7 +66,7 @@ func main() {
 	r.Static("/uploads", cfg.Upload.Path)
 
 	// API 路由
-	setupRoutes(r, cfg, authHandler, planHandler, checkinHandler, diaryHandler)
+	setupRoutes(r, cfg, authHandler, planHandler, checkinHandler, diaryHandler, quicknoteHandler)
 
 	// 启动服务器
 	addr := fmt.Sprintf(":%s", cfg.Server.Port)
@@ -91,10 +94,12 @@ func autoMigrate(db *gorm.DB) error {
 	return db.AutoMigrate(
 		&model.User{},
 		&model.Plan{},
+		&model.Task{},
 		&model.CheckinItem{},
 		&model.CheckinRecord{},
 		&model.Diary{},
 		&model.DiaryImage{},
+		&model.QuickNote{},
 	)
 }
 
@@ -106,6 +111,7 @@ func setupRoutes(
 	planHandler *handler.PlanHandler,
 	checkinHandler *handler.CheckinHandler,
 	diaryHandler *handler.DiaryHandler,
+	quicknoteHandler *handler.QuickNoteHandler,
 ) {
 	api := r.Group("/api/v1")
 
@@ -126,11 +132,22 @@ func setupRoutes(
 		// 规划
 		plans := authenticated.Group("/plans")
 		{
-			plans.GET("", planHandler.List)
-			plans.POST("", planHandler.Create)
-			plans.PUT("/:id", planHandler.Update)
-			plans.DELETE("/:id", planHandler.Delete)
-			plans.PATCH("/:id/status", planHandler.UpdateStatus)
+			plans.GET("", planHandler.ListPlans)
+			plans.POST("", planHandler.CreatePlan)
+			plans.GET("/:id", planHandler.GetPlan)
+			plans.PUT("/:id", planHandler.UpdatePlan)
+			plans.DELETE("/:id", planHandler.DeletePlan)
+		}
+
+		// 任务
+		tasks := authenticated.Group("/tasks")
+		{
+			tasks.GET("", planHandler.ListTasks)
+			tasks.POST("", planHandler.CreateTask)
+			tasks.GET("/:id", planHandler.GetTask)
+			tasks.PUT("/:id", planHandler.UpdateTask)
+			tasks.PATCH("/:id/status", planHandler.UpdateTaskStatus)
+			tasks.DELETE("/:id", planHandler.DeleteTask)
 		}
 
 		// 打卡
@@ -142,14 +159,19 @@ func setupRoutes(
 			checkin.PUT("/items/:id", checkinHandler.UpdateItem)
 			checkin.DELETE("/items/:id", checkinHandler.DeleteItem)
 			checkin.GET("/items/:id/calendar", checkinHandler.GetCalendar)
+			checkin.GET("/items/:id/statistics", checkinHandler.GetDetailedStatistics)
 
 			// 打卡记录
 			checkin.GET("/records", checkinHandler.ListRecords)
 			checkin.POST("/records", checkinHandler.CreateRecord)
 			checkin.DELETE("/records/:id", checkinHandler.DeleteRecord)
 
+			// 图片上传
+			checkin.POST("/upload", checkinHandler.UploadImage)
+
 			// 统计
 			checkin.GET("/statistics", checkinHandler.GetStatistics)
+			checkin.GET("/statistics/overall", checkinHandler.GetOverallStatistics)
 		}
 
 		// 日记
@@ -163,6 +185,15 @@ func setupRoutes(
 			diaries.DELETE("/:id", diaryHandler.Delete)
 			diaries.POST("/:id/images", diaryHandler.UploadImage)
 			diaries.DELETE("/:id/images/:imageId", diaryHandler.DeleteImage)
+		}
+
+		// 快速笔记（咻）
+		quicknotes := authenticated.Group("/quicknotes")
+		{
+			quicknotes.GET("", quicknoteHandler.List)
+			quicknotes.POST("", quicknoteHandler.Create)
+			quicknotes.PUT("/:id", quicknoteHandler.Update)
+			quicknotes.DELETE("/:id", quicknoteHandler.Delete)
 		}
 	}
 }

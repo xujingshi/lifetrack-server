@@ -34,7 +34,8 @@ func (r *DiaryRepository) GetByID(id, userID uint64) (*model.Diary, error) {
 
 // Update 更新日记
 func (r *DiaryRepository) Update(diary *model.Diary) error {
-	return r.db.Save(diary).Error
+	// 使用 Select 确保 mood 和 weather 即使为 nil 也能被更新
+	return r.db.Model(diary).Select("title", "content", "content_tokens", "mood", "weather", "diary_date", "updated_at").Updates(diary).Error
 }
 
 // Delete 删除日记
@@ -82,10 +83,13 @@ func (r *DiaryRepository) Search(userID uint64, tokens string, page, pageSize in
 	var diaries []model.Diary
 	var total int64
 
-	// 使用 MySQL FULLTEXT 搜索
-	db := r.db.Model(&model.Diary{}).
-		Where("user_id = ?", userID).
-		Where("MATCH(content_tokens) AGAINST(? IN BOOLEAN MODE)", tokens)
+	// 使用 LIKE 搜索（兼容 SQLite）
+	// 对分词结果中的每个词进行模糊匹配
+	db := r.db.Model(&model.Diary{}).Where("user_id = ?", userID)
+
+	// 搜索标题、内容和分词结果
+	db = db.Where("title LIKE ? OR content LIKE ? OR content_tokens LIKE ?",
+		"%"+tokens+"%", "%"+tokens+"%", "%"+tokens+"%")
 
 	// 获取总数
 	err := db.Count(&total).Error

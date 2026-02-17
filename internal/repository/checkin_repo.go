@@ -47,11 +47,15 @@ func (r *CheckinRepository) DeleteItem(id, userID uint64) error {
 // ListItems 获取打卡项列表
 func (r *CheckinRepository) ListItems(userID uint64, activeOnly bool) ([]model.CheckinItem, error) {
 	var items []model.CheckinItem
-	db := r.db.Where("user_id = ?", userID)
+	db := r.db.Debug().Where("user_id = ?", userID)
 	if activeOnly {
 		db = db.Where("is_active = ?", true)
 	}
 	err := db.Order("created_at ASC").Find(&items).Error
+	// 调试输出
+	for i, item := range items {
+		println("DEBUG ListItems: item", i, "name:", item.Name, "check_type:", int(item.CheckType), "value_unit:", item.ValueUnit)
+	}
 	return items, err
 }
 
@@ -162,6 +166,14 @@ func (r *CheckinRepository) GetRecordsByDateRange(userID uint64, startDate, endD
 func (r *CheckinRepository) GetAllRecordsByItem(itemID, userID uint64) ([]model.CheckinRecord, error) {
 	var records []model.CheckinRecord
 	err := r.db.Where("item_id = ? AND user_id = ?", itemID, userID).
+		Order("check_date ASC").Find(&records).Error
+	return records, err
+}
+
+// GetRecordsByItemAndDateRange 获取某打卡项在日期范围内的记录
+func (r *CheckinRepository) GetRecordsByItemAndDateRange(itemID uint64, startDate, endDate string) ([]model.CheckinRecord, error) {
+	var records []model.CheckinRecord
+	err := r.db.Where("item_id = ? AND check_date >= ? AND check_date <= ?", itemID, startDate, endDate).
 		Order("check_date ASC").Find(&records).Error
 	return records, err
 }
