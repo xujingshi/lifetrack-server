@@ -1,0 +1,20 @@
+# Systemd 服务配置示例
+# 复制到 /etc/systemd/system/lifetrack.service
+
+[Unit]
+Description=LifeTrack Server
+After=network.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/lifetrack
+Environment=SERVER_PORT=8081
+Environment=GIN_MODE=release
+Environment=JWT_SECRET=your-secret-key-change-in-production
+ExecStart=/opt/lifetrack/lifetrack-server
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
