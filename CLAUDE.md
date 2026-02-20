@@ -213,3 +213,124 @@ upload:
 3. 日期字符串格式统一为 `yyyy-MM-dd`
 4. 文件上传需检查类型和大小限制
 5. 删除记录时注意清理关联的文件
+
+## 生产环境部署
+
+### 服务器信息
+
+- **服务器**: 101.201.102.33 (别名: goruyi)
+- **域名**: http://ruvision.cn/lifetrack
+- **SSH**: `ssh root@101.201.102.33` 或 `goruyi`
+
+### 部署目录
+
+```
+/opt/lifetrack/
+├── lifetrack-server      # 可执行文件
+├── lifetrack.db          # SQLite 数据库
+└── uploads/              # 上传文件目录
+    ├── avatar/           # 用户头像
+    ├── checkin/          # 打卡图片
+    └── diary/            # 日记图片
+```
+
+### Systemd 服务
+
+服务配置文件: `/etc/systemd/system/lifetrack.service`
+
+```ini
+[Unit]
+Description=LifeTrack Server
+After=network.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/lifetrack
+Environment=SERVER_PORT=8081
+Environment=GIN_MODE=release
+Environment=JWT_SECRET=<your-secret>
+ExecStart=/opt/lifetrack/lifetrack-server
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+```
+
+### Nginx 配置
+
+配置文件: `/etc/nginx/locations/lifetrack-location.conf`
+
+```nginx
+location /lifetrack/ {
+    rewrite ^/lifetrack(/.*)$ $1 break;
+    proxy_pass http://127.0.0.1:8081;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+}
+```
+
+在 `/etc/nginx/conf.d/ruyi.conf` 的 server 块中 include:
+```nginx
+include /etc/nginx/locations/lifetrack-location.conf;
+```
+
+### 常用运维命令
+
+```bash
+# SSH 登录服务器
+goruyi  # 或 ssh root@101.201.102.33
+
+# 服务管理
+systemctl start lifetrack     # 启动服务
+systemctl stop lifetrack      # 停止服务
+systemctl restart lifetrack   # 重启服务
+systemctl status lifetrack    # 查看状态
+journalctl -u lifetrack -f    # 查看实时日志
+
+# Nginx 管理
+nginx -t                      # 测试配置
+systemctl reload nginx        # 重载配置
+
+# 更新部署
+cd /opt/lifetrack
+systemctl stop lifetrack
+# 上传新的 lifetrack-server 可执行文件
+systemctl start lifetrack
+```
+
+### 部署新版本
+
+由于项目依赖 gojieba (CGO)，需要在服务器上编译:
+
+```bash
+# 本地: 上传源码到服务器
+scp -r /Users/bytedance/go/src/github.com/xujingshi/lifetrack-server root@101.201.102.33:/tmp/
+
+# 服务器: 编译并部署
+ssh root@101.201.102.33
+cd /tmp/lifetrack-server
+go build -o lifetrack-server ./cmd/server/
+systemctl stop lifetrack
+cp lifetrack-server /opt/lifetrack/
+systemctl start lifetrack
+```
+
+### 环境变量
+
+| 变量 | 说明 | 默认值 |
+|-----|------|-------|
+| SERVER_PORT | 服务监听端口 | 8080 |
+| GIN_MODE | Gin 运行模式 | debug |
+| JWT_SECRET | JWT 签名密钥 | (必填) |
+| JWT_EXPIRE_HOUR | Token 过期时间(小时) | 168 |
+| UPLOAD_PATH | 上传文件路径 | ./uploads |
+| UPLOAD_MAX_SIZE | 上传大小限制(MB) | 10 |
+
+### API 访问地址
+
+- **生产环境**: http://ruvision.cn/lifetrack/api/v1
+- **本地开发**: http://localhost:8080/api/v1
